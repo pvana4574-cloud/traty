@@ -24,19 +24,23 @@ text{fill:var(--fg);text-anchor:middle;pointer-events:none}
 small{color:var(--mut)}.bad{color:var(--bad)}
 .it{display:flex;justify-content:space-between;gap:8px;padding:8px 0;align-items:center}.it span{flex:1;overflow-wrap:anywhere}.it button{width:auto;padding:4px 10px;background:var(--bg)}
 h2{font-size:18px;margin:18px 0 8px}[hidden]{display:none}
+.box,#tiles button{box-shadow:0 6px 20px #2a235012}button{transition:transform .1s}button:active{transform:scale(.96)}
+#sum{font-size:22px;font-weight:700;background:var(--bg)}#cat{background:var(--bg)}#tiles button.on{outline:2px solid var(--acc)}
+main{zoom:1}body{font-size:14px}main{padding:10px 12px 24px}input,select,button{padding:8px 10px;border-radius:12px}.row{margin-bottom:6px;gap:6px}.box{padding:10px;margin-bottom:8px;border-radius:16px}svg{max-width:230px;margin:4px auto}#tiles{grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px}#tiles button{border-radius:14px;padding:8px;font-size:12px;overflow-wrap:anywhere}#sum{font-size:18px}h2{font-size:15px;margin:10px 0 6px}input,select{font-size:16px}
 </style></head><body><main>
-<div class="row"><div style="flex:1"><small>Остаток за всё время</small><div id="bal" style="font-size:30px;font-weight:800"></div></div><select id="cur" aria-label="Валюта" style="width:auto"><option>₴</option><option>₽</option><option>₸</option><option>€</option><option>$</option></select></div>
+<div class="row"><div style="flex:1"><div style="font-size:26px;font-weight:800;padding-top:6px">Мои траты</div></div><select id="cur" aria-label="Валюта" style="width:auto"><option>₴</option><option>₽</option><option>₸</option><option>€</option><option>$</option></select></div>
 <div class="row" id="per"></div>
 <svg id="pie" viewBox="-110 -110 220 220" aria-label="Круг расходов"></svg>
 <div id="cmp" style="text-align:center;margin-bottom:10px"></div>
-<div class="box" id="det" hidden></div>
-<div id="tiles"></div>
-<div id="quick" style="display:flex;gap:8px;overflow-x:auto;margin-bottom:10px"></div>
 <div class="box">
 <div class="row"><input id="sum" type="number" inputmode="decimal" min="0" placeholder="Сумма" aria-label="Сумма"><select id="cat" aria-label="Категория"></select></div>
 <div class="row"><input id="note" placeholder="На что?" aria-label="На что" style="background:var(--bg)"></div>
 <div class="row" style="margin:0"><button class="go" id="add">− Трата</button><button id="inc" style="background:var(--bg)">+ Доход</button></div>
 </div>
+<div id="quick" style="display:flex;gap:8px;overflow-x:auto;margin-bottom:10px"></div>
+<div class="box" id="det" hidden></div>
+<div id="tiles"></div>
+
 <div class="box">
 <div class="row"><input id="newc" placeholder="Новая категория" aria-label="Новая категория" style="background:var(--bg)"></div>
 <button id="addc" style="background:var(--bg)">Создать категорию</button>
@@ -53,6 +57,7 @@ const color=i=>`hsl(${(i*137+250)%360} 75% 62%)`;
 const money=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+s.cur;
 const sum=a=>a.reduce((q,x)=>q+x.sum,0);
 const day=t=>new Date(t).toLocaleDateString('ru-RU');
+const ico=c=>({'Еда':'🍔','Транспорт':'🚌','Жильё':'🏠','Развлечения':'🎮','Непредвиденное':'⚡'}[c]||'🏷️');
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const monthStart=(back=0)=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth()-back,1).getTime()};
 function from(){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate());if(per==='week')d.setDate(d.getDate()-6);return per==='all'?0:per==='month'?monthStart():d.getTime()}
@@ -64,9 +69,9 @@ function row(x,isInc){
 }
 function pick(c){sel=sel===c?null:c;render()}
 function render(){
- $('cur').value=s.cur;$('bal').textContent=money(sum(s.inc)-sum(s.items));
+ $('cur').value=s.cur;
  $('per').replaceChildren(...[['day','День'],['week','Неделя'],['month','Месяц'],['all','Всё']].map(([k,n])=>{const b=el('button',n,k===per?'go':'');b.onclick=()=>{per=k;sel=null;render()};return b}));
- const keep=$('cat').value;$('cat').replaceChildren(...s.cats.map(c=>el('option',c)));if(s.cats.includes(keep))$('cat').value=keep;
+ const keep=$('cat').value;$('cat').replaceChildren(...s.cats.map(c=>{const o=el('option',ico(c)+' '+c);o.value=c;return o}));if(s.cats.includes(keep))$('cat').value=keep;
  const items=s.items.filter(x=>x.t>=from()),total=sum(items),pie=$('pie');
  pie.innerHTML='<circle r="80" fill="none" stroke="var(--card)" stroke-width="30"/>';
  let a=-Math.PI/2;
@@ -83,15 +88,18 @@ function render(){
  const shown=sel?items.filter(x=>x.cat===sel):items;
  const svg=(y,size,txt)=>{const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.setAttribute('y',y);t.setAttribute('font-size',size);t.textContent=txt;pie.append(t)};
  svg(-8,11,sel||'Потрачено');svg(14,total>999999?13:18,'−'+money(sum(shown)));
+ svg(34,10,'Баланс: '+money(sum(s.inc)-sum(s.items)));
  const prev=sum(s.items.filter(x=>x.t>=monthStart(1)&&x.t<monthStart())),cur=sum(s.items.filter(x=>x.t>=monthStart()));
- $('cmp').textContent=per==='month'&&prev?(cur>prev?'На '+money(cur-prev)+' больше':'На '+money(prev-cur)+' меньше')+', чем за весь прошлый месяц':'';
+ const got=sum(s.inc.filter(x=>x.t>=from()));
+ $('cmp').textContent=(got?'Доход за период: +'+money(got)+'. ':'')+(per==='month'&&prev?(cur>prev?'На '+money(cur-prev)+' больше':'На '+money(prev-cur)+' меньше')+', чем за весь прошлый месяц':'');
  $('det').hidden=!sel;
  if(sel)$('det').replaceChildren(el('b',sel),...(shown.length?[...shown].reverse().map(x=>row(x)):[el('div','Трат нет')]));
+ if(sel&&!s.items.some(x=>x.cat===sel)&&s.cats.length>1){const d=el('button','Удалить категорию');d.style.background='var(--bg)';d.onclick=()=>{s.cats=s.cats.filter(c=>c!==sel);sel=null;save();render()};$('det').append(d)}
  $('tiles').replaceChildren(...s.cats.map((c,i)=>{
   const b=el('button'),v=sum(items.filter(x=>x.cat===c));
   const dot=el('b','● ');dot.style.color=color(i);
-  b.append(dot,c,el('br'),el('b',money(v)));
-  b.onclick=()=>pick(c);return b;
+  b.append(dot,ico(c)+' '+c,el('br'),el('b',money(v)));if(sel===c)b.className='on';
+  b.onclick=()=>{$('cat').value=c;pick(c)};return b;
  }));
  const freq=new Map();
  s.items.forEach(x=>{const k=JSON.stringify([x.cat,x.note,x.sum]);freq.set(k,(freq.get(k)||0)+1)});
