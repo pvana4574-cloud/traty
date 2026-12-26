@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Мои траты</title>
+<meta name="claude:search" content="Учёт личных расходов с круговой диаграммой, доходами и быстрым повтором частых трат. Нажми на кусок круга, чтобы увидеть список трат. Тёмный и светлый вид.">
+<style>
+:root{color-scheme:light;--bg:#eef0f8;--fg:#151630;--mut:#666a88;--card:#fff;--acc:#5b4cf0;--on:#fff;--bad:#d92d4a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#07070d;--fg:#f2f2fb;--mut:#9496b4;--card:#15162a;--acc:#9d90ff;--on:#0b0a1c;--bad:#ff6b81}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#07070d;--fg:#f2f2fb;--mut:#9496b4;--card:#15162a;--acc:#9d90ff;--on:#0b0a1c;--bad:#ff6b81}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:430px;margin:auto;padding:16px 16px 32px}
+input,select,button{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:14px;padding:12px;min-width:0;width:100%}
+button{cursor:pointer}.go{background:var(--acc);color:var(--on);font-weight:700}
+.row{display:flex;gap:8px;margin-bottom:10px}
+#per button{border-radius:99px;padding:8px 2px;font-size:14px}#per .go{background:var(--acc);color:var(--on)}
+svg{display:block;width:100%;max-width:310px;margin:10px auto;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+path{fill:none;stroke-width:30;cursor:pointer;transition:stroke-width .2s,opacity .2s}
+text{fill:var(--fg);text-anchor:middle;pointer-events:none}
+.box{background:var(--card);border-radius:20px;padding:14px;margin-bottom:12px}
+#tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+#tiles button{text-align:left;border-radius:20px}
+.bar{height:6px;border-radius:9px;background:var(--bg);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%}
+small{color:var(--mut)}.bad{color:var(--bad)}
+.it{display:flex;justify-content:space-between;gap:8px;padding:8px 0;align-items:center}.it span{flex:1;overflow-wrap:anywhere}.it button{width:auto;padding:4px 10px;background:var(--bg)}
+h2{font-size:18px;margin:18px 0 8px}[hidden]{display:none}
+</style></head><body><main>
+<div class="row"><div style="flex:1"><small>Остаток за всё время</small><div id="bal" style="font-size:30px;font-weight:800"></div></div><select id="cur" aria-label="Валюта" style="width:auto"><option>₴</option><option>₽</option><option>₸</option><option>€</option><option>$</option></select></div>
+<div class="row" id="per"></div>
+<svg id="pie" viewBox="-110 -110 220 220" aria-label="Круг расходов"></svg>
+<div id="cmp" style="text-align:center;margin-bottom:10px"></div>
+<div class="box" id="det" hidden></div>
+<div id="tiles"></div>
+<div id="quick" style="display:flex;gap:8px;overflow-x:auto;margin-bottom:10px"></div>
+<div class="box">
+<div class="row"><input id="sum" type="number" inputmode="decimal" min="0" placeholder="Сумма" aria-label="Сумма"><select id="cat" aria-label="Категория"></select></div>
+<div class="row"><input id="note" placeholder="На что?" aria-label="На что" style="background:var(--bg)"></div>
+<div class="row" style="margin:0"><button class="go" id="add">− Трата</button><button id="inc" style="background:var(--bg)">+ Доход</button></div>
+</div>
+<div class="box">
+<div class="row"><input id="newc" placeholder="Новая категория" aria-label="Новая категория" style="background:var(--bg)"></div>
+<button id="addc" style="background:var(--bg)">Создать категорию</button>
+</div>
+<h2>История</h2><div class="box" id="list"></div>
+</main><script>
+const $=id=>document.getElementById(id),KEY='moi-traty';
+let s={cur:'₴',cats:['Еда','Транспорт','Жильё','Развлечения','Непредвиденное'],items:[]};
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.items)s=v}catch(e){}
+s.lim=s.lim||{};s.inc=s.inc||[];
+let per='month',sel=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+const color=i=>`hsl(${(i*137+250)%360} 75% 62%)`;
+const money=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+s.cur;
+const sum=a=>a.reduce((q,x)=>q+x.sum,0);
+const day=t=>new Date(t).toLocaleDateString('ru-RU');
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+const monthStart=(back=0)=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth()-back,1).getTime()};
+function from(){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate());if(per==='week')d.setDate(d.getDate()-6);return per==='all'?0:per==='month'?monthStart():d.getTime()}
+function row(x,isInc){
+ const r=el('div',null,'it'),t=el('span',isInc?'Доход':x.cat+(x.note?': '+x.note:'')),del=el('button','✕');
+ t.append(el('br'),el('small',day(x.t)));del.setAttribute('aria-label','Удалить');
+ del.onclick=()=>{if(del.textContent==='✕'){del.textContent='Удалить?';return}const a=isInc?s.inc:s.items;a.splice(a.indexOf(x),1);save();render()};
+ r.append(t,el('b',(isInc?'+':'−')+money(x.sum)),del);return r;
+}
+function pick(c){sel=sel===c?null:c;render()}
+function render(){
+ $('cur').value=s.cur;$('bal').textContent=money(sum(s.inc)-sum(s.items));
+ $('per').replaceChildren(...[['day','День'],['week','Неделя'],['month','Месяц'],['all','Всё']].map(([k,n])=>{const b=el('button',n,k===per?'go':'');b.onclick=()=>{per=k;sel=null;render()};return b}));
+ const keep=$('cat').value;$('cat').replaceChildren(...s.cats.map(c=>el('option',c)));if(s.cats.includes(keep))$('cat').value=keep;
+ const items=s.items.filter(x=>x.t>=from()),total=sum(items),pie=$('pie');
+ pie.innerHTML='<circle r="80" fill="none" stroke="var(--card)" stroke-width="30"/>';
+ let a=-Math.PI/2;
+ s.cats.forEach((c,i)=>{
+  const v=sum(items.filter(x=>x.cat===c));if(!v)return;
+  const b=a+Math.min(v/total,.99999)*Math.PI*2,pt=r=>(80*Math.cos(r)).toFixed(3)+' '+(80*Math.sin(r)).toFixed(3);
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+  p.setAttribute('d',`M${pt(a)}A80 80 0 ${b-a>Math.PI?1:0} 1 ${pt(b)}`);
+  p.style.stroke=color(i);p.setAttribute('tabindex',0);p.setAttribute('aria-label',c);
+  if(sel){p.style.opacity=sel===c?1:.3;if(sel===c)p.style.strokeWidth=46}
+  p.onclick=()=>pick(c);p.onkeydown=e=>{if(e.key==='Enter')pick(c)};
+  pie.append(p);a=b;
+ });
+ const shown=sel?items.filter(x=>x.cat===sel):items;
+ const svg=(y,size,txt)=>{const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.setAttribute('y',y);t.setAttribute('font-size',size);t.textContent=txt;pie.append(t)};
+ svg(-8,11,sel||'Потрачено');svg(14,total>999999?13:18,'−'+money(sum(shown)));
+ const prev=sum(s.items.filter(x=>x.t>=monthStart(1)&&x.t<monthStart())),cur=sum(s.items.filter(x=>x.t>=monthStart()));
+ $('cmp').textContent=per==='month'&&prev?(cur>prev?'На '+money(cur-prev)+' больше':'На '+money(prev-cur)+' меньше')+', чем за весь прошлый месяц':'';
+ $('det').hidden=!sel;
+ if(sel)$('det').replaceChildren(el('b',sel),...(shown.length?[...shown].reverse().map(x=>row(x)):[el('div','Трат нет')]));
+ $('tiles').replaceChildren(...s.cats.map((c,i)=>{
+  const b=el('button'),v=sum(items.filter(x=>x.cat===c));
+  const dot=el('b','● ');dot.style.color=color(i);
+  b.append(dot,c,el('br'),el('b',money(v)));
+  b.onclick=()=>pick(c);return b;
+ }));
+ const freq=new Map();
+ s.items.forEach(x=>{const k=JSON.stringify([x.cat,x.note,x.sum]);freq.set(k,(freq.get(k)||0)+1)});
+ $('quick').replaceChildren(...[...freq].filter(f=>f[1]>1).sort((p,q)=>q[1]-p[1]).slice(0,5).map(([k])=>{const [cat,note,v]=JSON.parse(k),b=el('button','↻ '+(note||cat)+' '+money(v));b.style.cssText='width:auto;flex:none';b.onclick=()=>{s.items.push({sum:v,cat,note,t:Date.now()});save();render()};return b}));
+ const all=[...items.map(x=>[x,false]),...s.inc.filter(x=>x.t>=from()).map(x=>[x,true])].sort((p,q)=>q[0].t-p[0].t);
+ $('list').replaceChildren(...(all.length?all.map(([x,i])=>row(x,i)):[el('small','Пока пусто. Впиши первую трату или доход.')]));
+}
+function add(isInc){
+ const v=parseFloat($('sum').value);if(!(v>0)){$('sum').focus();return}
+ if(isInc)s.inc.push({sum:v,t:Date.now()});else s.items.push({sum:v,cat:$('cat').value,note:$('note').value.trim(),t:Date.now()});
+ $('sum').value=$('note').value='';save();render();
+}
+$('add').onclick=()=>add(false);$('inc').onclick=()=>add(true);
+$('addc').onclick=()=>{const n=$('newc').value.trim();if(!n){$('newc').focus();return}
+ if(!s.cats.includes(n))s.cats.push(n);
+ $('newc').value='';save();render()};
+$('cur').onchange=()=>{s.cur=$('cur').value;save();render()};
+render();
+</script></body></html>
